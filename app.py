@@ -43,10 +43,12 @@ def get_database_url() -> str:
     elif db_url.startswith("postgresql+psycopg://"):
         db_url = db_url.replace("postgresql+psycopg://", "postgresql+psycopg2://", 1)
     return db_url
+
+RAW_DB_URL = get_database_url()
+connect_args = {"check_same_thread": False} if RAW_DB_URL.startswith("sqlite") else {}
 engine = create_engine(RAW_DB_URL, pool_pre_ping=True, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
-
 
 class TenantCliente(Base):
     __tablename__ = "tenants_clientes"
