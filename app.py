@@ -22,6 +22,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
+
 def get_database_url() -> str:
     db_url = os.getenv("DATABASE_URL")
     if not db_url:
@@ -31,17 +32,19 @@ def get_database_url() -> str:
         except Exception:
             pass
     if not db_url:
-        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v5.db")
+        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v6.db")
         db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql://", 1)
     return db_url
+
 
 RAW_DB_URL = get_database_url()
 connect_args = {"check_same_thread": False} if RAW_DB_URL.startswith("sqlite") else {}
 engine = create_engine(RAW_DB_URL, pool_pre_ping=True, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
 
 class TenantCliente(Base):
     __tablename__ = "tenants_clientes"
@@ -56,6 +59,7 @@ class TenantCliente(Base):
     whatsapp_alerta = Column(String(30), default="18297717390")
     creado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+
 class ProyectoConsultoria(Base):
     __tablename__ = "proyectos_consultoria"
     id = Column(Integer, primary_key=True, index=True)
@@ -65,6 +69,7 @@ class ProyectoConsultoria(Base):
     progreso_pct = Column(Integer, default=0)
     notas_consultor = Column(Text)
     actualizado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
 
 class TelemetriaOperacion(Base):
     __tablename__ = "telemetria_operaciones"
@@ -79,6 +84,7 @@ class TelemetriaOperacion(Base):
     payout_amount = Column(Float, nullable=False)
     player_hash = Column(String(64), index=True)
 
+
 class SorteoOficialHistorico(Base):
     __tablename__ = "sorteos_oficiales"
     id = Column(Integer, primary_key=True, index=True)
@@ -89,6 +95,7 @@ class SorteoOficialHistorico(Base):
     sha256_evidence = Column(String(64), nullable=False)
     captured_at_utc = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     __table_args__ = (UniqueConstraint("lottery_id", "draw_date", name="uix_lottery_date"),)
+
 
 class PapelTrabajoAuditoria(Base):
     __tablename__ = "papeles_trabajo"
@@ -101,6 +108,7 @@ class PapelTrabajoAuditoria(Base):
     evidencia_json = Column(Text, nullable=False)
     sha256_seal = Column(String(64), nullable=False)
     generado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
+
 
 Base.metadata.create_all(bind=engine)
 
@@ -124,6 +132,7 @@ LOTTERY_CATALOG = [
     {"id": 17, "name": "Florida Noche", "aliases": ["florida noche"]},
     {"id": 18, "name": "New York Noche", "aliases": ["new york noche"]}
 ]
+
 
 class DGIIService:
     URL_DGII = "https://dgii.gov.do"
@@ -195,9 +204,10 @@ class DGIIService:
                 "Estado": "ACTIVO (Validación Algorítmica DGII)"
             }
 
+
 class LotteryOracleService:
     BASE_URL = "https://loteriasdominicanas.com"
-    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/5.0"}
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/6.0"}
 
     @classmethod
     def extraer_y_sellar(cls, search_date: str = None, search_name: str = None) -> list:
@@ -212,4 +222,4 @@ class LotteryOracleService:
             try:
                 req = urllib.request.Request(u, headers=cls.HEADERS)
                 with urllib.request.urlopen(req, timeout=10) as r:
-                    html_content = r.read()
+                    html_data = r.read()
