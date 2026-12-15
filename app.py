@@ -32,7 +32,7 @@ def get_database_url() -> str:
         except Exception:
             pass
     if not db_url:
-        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v7.db")
+        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v8.db")
         db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql://", 1)
@@ -204,10 +204,21 @@ class DGIIService:
                 "Estado": "ACTIVO (Validación Algorítmica DGII)"
             }
 
-
 class LotteryOracleService:
     BASE_URL = "https://loteriasdominicanas.com"
-    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/7.0"}
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/8.0"}
+
+    @classmethod
+    def _descargar_bloques(cls, url: str) -> list:
+        try:
+            req = urllib.request.Request(url, headers=cls.HEADERS)
+            resp = urllib.request.urlopen(req, timeout=10)
+            html_bytes = resp.read()
+            resp.close()
+            soup = BeautifulSoup(html_bytes, "html.parser")
+            return soup.find_all("div", class_="game-block")
+        except Exception:
+            return []
 
     @classmethod
     def extraer_y_sellar(cls, search_date: str = None, search_name: str = None) -> list:
@@ -219,7 +230,203 @@ class LotteryOracleService:
 
         blocks = []
         for u in urls:
-            try:
-                req = urllib.request.Request(u, headers=cls.HEADERS)
-                with urllib.request.urlopen(req, timeout=10) as r:
-                    html_data = r.read()
+            blocks.extend(cls._descargar_bloques(u))
+
+        db = SessionLocal()
+        parsed = {}
+        try:
+            for b in blocks:
+                title_el = b.find("a", class_="game-title")
+                if not title_el:
+                    continue
+                t_lower = title_el.get_text().strip().lower()
+                matched = next(
+                    (it for it in target_list if t_lower in ([it["name"].lower()] + it.get("aliases", []))),
+                    None
+                )
+                if not matched:
+                    continue
+
+                scores = b.find_all("span", class_="score")
+                date_el = b.find("div", class_="session-date")
+                num_str = "-".join(s.get_text().strip() for s in scores)
+                d_str = date_el.get_text().strip() if date_el else date_str
+                if not num_str:
+                    continue
+
+                raw_ev = f"{matched['id']}|{matched['name']}|{d_str}|{num_str}"
+                sha = hashlib.sha256(raw_ev.encode("utf-8")).hexdigest()
+
+                parsed[matched["id"]] = {
+                    "id": matched["id"],
+                    "name": matched["name"],
+                    "date": d_str,
+                    "number": num_str,
+                    "sha256": sha
+                }
+
+                if not db.query(SorteoOficialHistorico).filter_by(lottery_id=matched["id"], draw_date=d_str).first():
+                    db.add(SorteoOficialHistorico(
+                        lottery_id=matched["id"],
+                        lottery_name=matched["name"],
+                        draw_date=d_str,
+                        winning_numbers=num_str,
+                        sha256_evidence=sha
+                    ))
+            db.commit()
+        finally:
+            db.close()
+
+        return sorted(parsed.values(), key=lambda x: x["id"])
+
+
+class ForensicAuditEngine:
+    @staticmethod
+    def analizar_operaciones(df: pd.DataFrame, sorteos_oficiales: list) -> dict:
+        if df.empty:
+            return {"fiscal": {}, "plaft": [], "premios_irregulares": []}
+
+        bruto_total = float(np.sum(df["bet_amount"].values))
+        bruto_rd = float(df[df["origin_country"] == "DO"]["bet_amount"].sum())
+        bruto_usa = float(df[df["origin_country"] != "DO"]["bet_amount"].sum())
+        premios_total = float(np.sum(df["payout_amount"].values))
+        impuesto_art78 = round(bruto_total * 0.10, 2)
+
+        plaft_alerts = []
+        grp = df.groupby("player_hash").agg(
+            conteo=("bet_amount", "count"),
+            acumulado=("bet_amount", "sum"),
+            max_tx=("bet_amount", "max")
+        ).reset_index()
+        smurf = grp[(grp["acumulado"] >= 10000.0) & (grp["max_tx"] < 10000.0) & (grp["conteo"] >= 3)]
+        for _, r in smurf.iterrows():
+            plaft_alerts.append({
+                "player_hash": r["player_hash"],
+                "transacciones": int(r["conteo"]),
+                "monto_acumulado": round(float(r["acumulado"]), 2),
+                "infraccion": "Ley 155-17: Fraccionamiento estructurado (Smurfing)"
+            })
+
+        mapa_oficial = {s["name"].lower(): [x.strip().zfill(2) for x in s["number"].split("-")] for s in sorteos_oficiales}
+        premios_falsos = []
+        ganadores = df[df["payout_amount"] > 0]
+        for _, row in ganadores.iterrows():
+            lot = str(row.get("game_type", "")).strip().lower()
+            num = str(row.get("played_number", "")).strip().zfill(2)
+            if lot in mapa_oficial and num and num != "00":
+                if num not in mapa_oficial[lot]:
+                    premios_falsos.append({
+                        "tx_ref": row["tx_ref"],
+                        "loteria": row["game_type"],
+                        "numero_pagado": num,
+                        "oficiales": "-".join(mapa_oficial[lot]),
+                        "monto_premio": float(row["payout_amount"])
+                    })
+
+        return {
+            "fiscal": {
+                "bruto_total": round(bruto_total, 2),
+                "bruto_rd": round(bruto_rd, 2),
+                "bruto_exterior_usa": round(bruto_usa, 2),
+                "premios_pagados": round(premios_total, 2),
+                "impuesto_10_pct_art78": impuesto_art78,
+                "rtp_pct": round((premios_total / bruto_total * 100), 2) if bruto_total > 0 else 0.0
+            },
+            "plaft": plaft_alerts,
+            "premios_irregulares": premios_falsos
+        }
+
+
+st.title("🛡️ REG-GAMING GUARDIAN PRO — Plataforma Binacional (EE. UU. – RD)")
+st.markdown("**Consultoría Estratégica, Oráculo Oficial de Loterías, Validación RNC DGII y Auditoría Forense Ley 86-26 & Ley 155-17**")
+
+db = SessionLocal()
+
+with st.sidebar:
+    st.header("⚙️ Estado del Sistema")
+    st.success("Núcleo Operativo: **EN LÍNEA (100/100)**")
+    st.info("Marco Legal: **Ley 86-26 & Ley 155-17**")
+    if st.button("🚀 Cargar Cliente Demo (Inicio Rápido)"):
+        if not db.query(TenantCliente).filter_by(tenant_code="CONSORCIO_CARIBE_01").first():
+            db.add(TenantCliente(
+                tenant_code="CONSORCIO_CARIBE_01",
+                razon_social="Consorcio Binacional Caribe SRL",
+                jurisdiccion="RD",
+                rnc_ein="131000001",
+                estado_dgii="ACTIVO (Validación Algorítmica DGII)",
+                tipo_operacion="IGAMING_TRANSFRONTERIZO",
+                hmac_secret=uuid.uuid4().hex + uuid.uuid4().hex,
+                whatsapp_alerta="18297717390"
+            ))
+            db.commit()
+        st.rerun()
+
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
+    "1. Clientes, RNC DGII & Agente Guardian",
+    "2. Consultoría Online & Licencias 86-26",
+    "3. Oráculo Oficial de Sorteos (RD / EE. UU.)",
+    "4. Auditoría Forense en Vivo (Art. 78 & PLAFT)",
+    "5. Papeles de Trabajo SHA-256 & Alertas"
+])
+
+with tab1:
+    st.subheader("Registro de Operadores, Verificación Oficial DGII y Credenciales Guardian")
+    with st.form("form_cliente"):
+        c1, c2, c3 = st.columns(3)
+        t_code = c1.text_input("Código Único Operador (ej. CASINO_SDQ_01)")
+        t_nombre = c2.text_input("Razón Social (SRL en RD / LLC en EE. UU.)")
+        t_rnc = c3.text_input("RNC (RD) o EIN (EE. UU.)")
+        t_juris = c1.selectbox("Jurisdicción", ["RD", "US"])
+        t_tipo = c2.selectbox("Modelo de Operación", ["CASINO_FISICO", "CONSORCIO_BANCAS", "IGAMING_TRANSFRONTERIZO"])
+        t_wa = c3.text_input("Teléfono WhatsApp Alertas (RD/US)", value="18297717390")
+        crear_btn = st.form_submit_button("Verificar en DGII, Registrar Cliente y Generar Clave Guardian")
+
+        if crear_btn and t_code and t_nombre and t_rnc:
+            estado_fiscal = "ENTIDAD_EXTRANJERA_USA"
+            if t_juris == "RD":
+                dgii_info = DGIIService.consultar_padron_dgii(t_rnc)
+                if not dgii_info.get("valido"):
+                    st.error(f"Error de validación RNC DGII: {dgii_info.get('error', 'RNC inválido')}")
+                    st.stop()
+                estado_fiscal = f"{dgii_info.get('Estado', 'ACTIVO')} | {dgii_info.get('Razon_Social', t_nombre)}"
+                st.info(f"Validación DGII: {json.dumps(dgii_info, ensure_ascii=False)}")
+
+            hmac_key = uuid.uuid4().hex + uuid.uuid4().hex
+            nuevo = TenantCliente(
+                tenant_code=t_code.strip().upper(),
+                razon_social=t_nombre.strip(),
+                jurisdiccion=t_juris,
+                rnc_ein=t_rnc.strip(),
+                estado_dgii=estado_fiscal,
+                tipo_operacion=t_tipo,
+                hmac_secret=hmac_key,
+                whatsapp_alerta=t_wa.strip()
+            )
+            db.add(nuevo)
+            db.commit()
+            st.success(f"Operador **{t_code.upper()}** activado. Clave HMAC para instalar el Agente Guardian:")
+            st.code(hmac_key, language="text")
+
+    clientes = db.query(TenantCliente).all()
+    if clientes:
+        st.dataframe(pd.DataFrame([{
+            "Código": c.tenant_code,
+            "Razón Social": c.razon_social,
+            "Jurisdicción": c.jurisdiccion,
+            "RNC/EIN": c.rnc_ein,
+            "Estatus DGII": c.estado_dgii,
+            "WhatsApp": c.whatsapp_alerta
+        } for c in clientes]), use_container_width=True)
+
+    with st.expander("📥 Descargar Script Instalable del Agente Guardian (Para Servidor del Cliente)"):
+        guardian_lines = [
+            "import json, hmac, hashlib, requests",
+            "",
+            "CONFIG = {",
+            "    'tenant_id': 'CONSORCIO_CARIBE_01',",
+            "    'cloud_api_url': 'https://TU_SERVIDOR_https://onrender.com',",
+            "    'hmac_secret': 'PEGAR_CLAVE_HMAC_AQUI',",
+            "    'salt': 'SALT_PRIVADO_CLIENTE'",
+            "}",
+            "",
+            "def anonimizar(jugador_id):",
