@@ -1,7 +1,6 @@
 import os
 import re
 import json
-import hmac
 import uuid
 import hashlib
 import tempfile
@@ -16,9 +15,6 @@ from bs4 import BeautifulSoup
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Text, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# ==============================================================================
-# 1. CONFIGURACIÓN DE PÁGINA (DEBE SER LA PRIMERA INSTRUCCIÓN DE STREAMLIT)
-# ==============================================================================
 st.set_page_config(
     page_title="REG-GAMING GUARDIAN PRO | EE.UU. - RD",
     page_icon="🛡️",
@@ -26,9 +22,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# ==============================================================================
-# 2. BASE DE DATOS BLINDADA (POSTGRESQL / SQLITE EN /tmp CON PERMISOS)
-# ==============================================================================
 def get_database_url() -> str:
     db_url = os.getenv("DATABASE_URL")
     if not db_url:
@@ -38,7 +31,7 @@ def get_database_url() -> str:
         except Exception:
             pass
     if not db_url:
-        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v3.db")
+        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v4.db")
         db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql://", 1)
@@ -111,9 +104,6 @@ class PapelTrabajoAuditoria(Base):
 
 Base.metadata.create_all(bind=engine)
 
-# ==============================================================================
-# 3. CATÁLOGO DE SORTEOS (18 LOTERÍAS RD / EE. UU.)
-# ==============================================================================
 LOTTERY_CATALOG = [
     {"id": 1, "name": "La Primera Día", "aliases": ["la primera día", "primera día"]},
     {"id": 2, "name": "Anguila Mañana", "aliases": ["anguila mañana", "anguila 10:00 am"]},
@@ -135,9 +125,6 @@ LOTTERY_CATALOG = [
     {"id": 18, "name": "New York Noche", "aliases": ["new york noche"]}
 ]
 
-# ==============================================================================
-# 4. SERVICIOS DE VALIDACIÓN DGII, ORÁCULO DE SORTEOS Y AUDITORÍA FORENSE
-# ==============================================================================
 class DGIIService:
     URL_DGII = "https://dgii.gov.do"
     HEADERS = {
@@ -205,3 +192,23 @@ class DGIIService:
             return {
                 "valido": algoritmo_ok,
                 "RNC": clean_rnc,
+                "Estado": "ACTIVO (Validación Algorítmica DGII)"
+            }
+
+class LotteryOracleService:
+    BASE_URL = "https://loteriasdominicanas.com"
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/4.0"}
+
+    @classmethod
+    def extraer_y_sellar(cls, search_date: str = None, search_name: str = None) -> list:
+        date_str = search_date or datetime.now().strftime("%d-%m-%Y")
+        urls = [f"{cls.BASE_URL}/?date={date_str}", f"{cls.BASE_URL}/anguila?date={date_str}"]
+        target_list = LOTTERY_CATALOG
+        if search_name:
+            target_list = [i for i in target_list if search_name.lower() in i["name"].lower()]
+
+        blocks = []
+        for u in urls:
+            try:
+                req = urllib.request.Request(u, headers=cls.HEADERS)
+                with urllib.request.urlopen(req, timeout=10) as r:
