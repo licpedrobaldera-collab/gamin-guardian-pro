@@ -137,6 +137,41 @@ LOTTERY_CATALOG = [
     {"id": 18, "name": "New York Noche", "aliases": ["new york noche"]}
 ]
 
+Base.metadata.create_all(bind=engine)
+
+# Auto-migración segura: agrega columnas faltantes sin afectar datos existentes
+from sqlalchemy import text, inspect
+
+def sincronizar_esquema_db(db_engine):
+    inspector = inspect(db_engine)
+    tablas_columnas = {
+        "tenants_clientes": {
+            "tenant_code": "VARCHAR(50)",
+            "razon_social": "VARCHAR(200) DEFAULT 'Operador Registrado'",
+            "jurisdiccion": "VARCHAR(10) DEFAULT 'RD'",
+            "rnc_ein": "VARCHAR(50) DEFAULT '000000000'",
+            "estado_dgii": "VARCHAR(150) DEFAULT 'PENDIENTE'",
+            "tipo_operacion": "VARCHAR(50) DEFAULT 'CASINO_IGAMING'",
+            "hmac_secret": "VARCHAR(128) DEFAULT 'SECRET_DEFAULT'",
+            "whatsapp_alerta": "VARCHAR(30) DEFAULT '18297717390'",
+            "creado_en": "TIMESTAMP"
+        },
+        "telemetria_operaciones": {
+            "origin_country": "VARCHAR(10) DEFAULT 'DO'",
+            "game_type": "VARCHAR(80) DEFAULT 'LOTERIA'",
+            "played_number": "VARCHAR(20) DEFAULT ''",
+            "player_hash": "VARCHAR(64) DEFAULT 'ANON'"
+        }
+    }
+    with db_engine.begin() as conn:
+        for tabla, columnas in tablas_columnas.items():
+            if inspector.has_table(tabla):
+                existentes = {col["name"] for col in inspector.get_columns(tabla)}
+                for col_nombre, col_tipo in columnas.items():
+                    if col_nombre not in existentes:
+                        conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {col_nombre} {col_tipo}"))
+
+sincronizar_esquema_db(engine)
 
 class DGIIService:
     URL_DGII = "https://dgii.gov.do"
