@@ -204,12 +204,10 @@ class DGIIService:
                 "Estado": "ACTIVO (Validación Algorítmica DGII)"
             }
 
-import textwrap
-
 
 class LotteryOracleService:
     BASE_URL = "https://loteriasdominicanas.com"
-    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/9.0"}
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/10.0"}
 
     @classmethod
     def _descargar_bloques(cls, url: str) -> list:
@@ -422,18 +420,5 @@ with tab1:
         } for c in clientes]), use_container_width=True)
 
     with st.expander("📥 Descargar Script Instalable del Agente Guardian (Para Servidor del Cliente)"):
-        guardian_script = textwrap.dedent("""
-            import json
-            import hmac
-            import hashlib
-            import requests
-
-            CONFIG = {
-                "tenant_id": "CONSORCIO_CARIBE_01",
-                "cloud_api_url": "https://TU_SERVIDOR_https://onrender.com",
-                "hmac_secret": "PEGAR_CLAVE_HMAC_AQUI",
-                "salt": "SALT_PRIVADO_CLIENTE"
-            }
-
-            def anonimizar(jugador_id):
+        guardian_py = "import json, hmac, hashlib, requests\nCONFIG = {'tenant_id': 'CONSORCIO_CARIBE_01', 'hmac_secret': 'PEGAR_CLAVE_AQUI'}\ndef enviar(txs, url):\n    body = json.dumps({'transactions': txs})\n    sig = hmac.new(CONFIG['hmac_secret'].encode(), body.encode(), hashlib.sha256).hexdigest()\n    return requests.post(url, data=body, headers={'X-Tenant-ID': CONFIG['tenant_id'], 'X-Guardian-Signature': sig})\n"
 
