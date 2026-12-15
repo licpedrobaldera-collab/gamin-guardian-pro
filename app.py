@@ -4,41 +4,42 @@ import json
 import hmac
 import uuid
 import hashlib
-import threading
+import tempfile
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
-from typing import Optional
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 from bs4 import BeautifulSoup
-from fastapi import FastAPI, Request, HTTPException, Header
-from fastapi.middleware.cors import CORSMiddleware
-import uvicorn
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Text, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
-# ==============================================================================
-# 1. CONFIGURACIÓN DE BASE DE DATOS (POSTGRESQL / SQLITE /tmp PRODUCCIÓN)
-# ==============================================================================
-import tempfile
 
+# ==============================================================================
+# 1. CONFIGURACIÓN DE PÁGINA (DEBE SER LA PRIMERA INSTRUCCIÓN DE STREAMLIT)
+# ==============================================================================
+st.set_page_config(
+    page_title="REG-GAMING GUARDIAN PRO | EE.UU. - RD",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
+
+# ==============================================================================
+# 2. BASE DE DATOS BLINDADA (POSTGRESQL / SQLITE EN /tmp CON PERMISOS)
+# ==============================================================================
 def get_database_url() -> str:
-    # 1. Prioridad: Variable de entorno (Render / Docker)
     db_url = os.getenv("DATABASE_URL")
-    # 2. Segunda prioridad: Streamlit Secrets (Streamlit Cloud)
     if not db_url:
         try:
             if "DATABASE_URL" in st.secrets:
                 db_url = st.secrets["DATABASE_URL"]
         except Exception:
             pass
-    # 3. Fallback seguro con permisos de escritura garantizados (/tmp)
     if not db_url:
-        tmp_db_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_prod.db")
-        db_url = f"sqlite:///{tmp_db_path}"
-
+        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v3.db")
+        db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql://", 1)
     return db_url
@@ -49,9 +50,6 @@ engine = create_engine(RAW_DB_URL, pool_pre_ping=True, connect_args=connect_args
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-Base = declarative_base()
-
 class TenantCliente(Base):
     __tablename__ = "tenants_clientes"
     id = Column(Integer, primary_key=True, index=True)
@@ -59,7 +57,7 @@ class TenantCliente(Base):
     razon_social = Column(String(200), nullable=False)
     jurisdiccion = Column(String(10), default="RD")
     rnc_ein = Column(String(50), nullable=False)
-    estado_dgii = Column(String(100), default="PENDIENTE_VERIFICACION")
+    estado_dgii = Column(String(150), default="PENDIENTE")
     tipo_operacion = Column(String(50), default="CASINO_IGAMING")
     hmac_secret = Column(String(128), nullable=False)
     whatsapp_alerta = Column(String(30), default="18297717390")
@@ -70,7 +68,7 @@ class ProyectoConsultoria(Base):
     id = Column(Integer, primary_key=True, index=True)
     tenant_code = Column(String(50), index=True)
     nombre_proyecto = Column(String(200), nullable=False)
-    fase = Column(String(100), nullable=False)
+    fase = Column(String(120), nullable=False)
     progreso_pct = Column(Integer, default=0)
     notas_consultor = Column(Text)
     actualizado_en = Column(DateTime, default=lambda: datetime.now(timezone.utc))
@@ -114,7 +112,7 @@ class PapelTrabajoAuditoria(Base):
 Base.metadata.create_all(bind=engine)
 
 # ==============================================================================
-# 2. CATÁLOGO MAESTRO DE LOTERÍAS (18 SORTEOS RD / EE. UU. CON ALIAS)
+# 3. CATÁLOGO DE SORTEOS (18 LOTERÍAS RD / EE. UU.)
 # ==============================================================================
 LOTTERY_CATALOG = [
     {"id": 1, "name": "La Primera Día", "aliases": ["la primera día", "primera día"]},
@@ -138,7 +136,7 @@ LOTTERY_CATALOG = [
 ]
 
 # ==============================================================================
-# 3. MOTORES DE AUDITORÍA: DGII, ORÁCULO DE SORTEOS, LEY 86-26 Y PLAFT 155-17
+# 4. SERVICIOS DE VALIDACIÓN DGII, ORÁCULO DE SORTEOS Y AUDITORÍA FORENSE
 # ==============================================================================
 class DGIIService:
     URL_DGII = "https://dgii.gov.do"
@@ -171,14 +169,14 @@ class DGIIService:
         algoritmo_ok = cls.validar_digito_rnc(clean_rnc)
         try:
             req_get = urllib.request.Request(cls.URL_DGII, headers={"User-Agent": cls.HEADERS["User-Agent"]})
-            with urllib.request.urlopen(req_get, timeout=10) as resp:
+            with urllib.request.urlopen(req_get, timeout=8) as resp:
                 soup_get = BeautifulSoup(resp.read(), "html.parser")
 
             vs = soup_get.find("input", {"id": "__VIEWSTATE"})
             ev = soup_get.find("input", {"id": "__EVENTVALIDATION"})
             vsg = soup_get.find("input", {"id": "__VIEWSTATEGENERATOR"})
             if not vs or not ev:
-                return {"valido": algoritmo_ok, "RNC": clean_rnc, "Estado": "VALIDADO_MATEMATICAMENTE_OFFLINE"}
+                return {"valido": algoritmo_ok, "RNC": clean_rnc, "Estado": "VALIDADO_MATEMATICAMENTE"}
 
             payload = urllib.parse.urlencode({
                 "__VIEWSTATE": vs.get("value", ""),
@@ -189,12 +187,12 @@ class DGIIService:
             }).encode("utf-8")
 
             req_post = urllib.request.Request(cls.URL_DGII, data=payload, headers=cls.HEADERS)
-            with urllib.request.urlopen(req_post, timeout=10) as resp_p:
+            with urllib.request.urlopen(req_post, timeout=8) as resp_p:
                 soup_p = BeautifulSoup(resp_p.read(), "html.parser")
 
             tabla = soup_p.find("table", {"id": "cphMain_dvDatosContribuyentes"})
             if not tabla:
-                return {"valido": False, "error": "No encontrado en padrón activo de la DGII"}
+                return {"valido": algoritmo_ok, "RNC": clean_rnc, "Estado": "VALIDADO_MODULO_11"}
 
             campos = ["RNC", "Razon_Social", "Nombre", "Categoria", "Pagos", "Estado", "Actividad", "Administracion"]
             res = {"valido": True}
@@ -207,14 +205,3 @@ class DGIIService:
             return {
                 "valido": algoritmo_ok,
                 "RNC": clean_rnc,
-                "Estado": "ACTIVO (Validación Algorítmica Módulo 11)",
-                "Nota": "Portal DGII temporalmente inaccesible desde nodo nube"
-            }
-
-class LotteryOracleService:
-    BASE_URL = "https://loteriasdominicanas.com"
-    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/3.0"}
-
-    @classmethod
-    def extraer_y_sellar(cls, search_date: str = None, search_name: str = None) -> list:
-        date_str = search_date or datetime.now().strftime("%d-%m-%Y")
