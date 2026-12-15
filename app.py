@@ -547,11 +547,95 @@ with tab4:
 
         ops = db.query(TelemetriaOperacion).filter_by(tenant_code=aud_c).all()
         if ops:
-            df_ops = pd.DataFrame([{
-                "tx_ref": o.tx_ref,
-                "origin_country": o.origin_country,
-                "game_type": o.game_type,
-                "played_number": o.played_number,
-                "bet_amount": o.bet_amount,
-                "payout_amount": o.payout_amount,
+            filas_ops = []
+            for o in ops:
+                filas_ops.append({
+                    "tx_ref": o.tx_ref,
+                    "origin_country": o.origin_country,
+                    "game_type": o.game_type,
+                    "played_number": o.played_number,
+                    "bet_amount": o.bet_amount,
+                    "payout_amount": o.payout_amount,
+                    "player_hash": o.player_hash
+                })
+            df_ops = pd.DataFrame(filas_ops)
 
+            sorteos_db = [{"name": s.lottery_name, "number": s.winning_numbers} for s in db.query(SorteoOficialHistorico).all()]
+            resultado_aud = ForensicAuditEngine.analizar_operaciones(df_ops, sorteos_db)
+            rf = resultado_aud["fiscal"]
+
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Operaciones Brutas Globales", f"${rf['bruto_total']:,.2f}")
+            m2.metric("Operaciones Locales (RD)", f"${rf['bruto_rd']:,.2f}")
+            m3.metric("Operaciones Exterior (EE. UU.)", f"${rf['bruto_exterior_usa']:,.2f}")
+            m4.metric("Impuesto 10% Art. 78 DGII", f"${rf['impuesto_10_pct_art78']:,.2f}")
+
+            if resultado_aud["plaft"]:
+                st.error(f"🚨 {len(resultado_aud['plaft'])} Alertas de Lavado de Activos / Smurfing (Ley 155-17):")
+                st.dataframe(pd.DataFrame(resultado_aud["plaft"]), use_container_width=True)
+
+            if resultado_aud["premios_irregulares"]:
+                st.warning(f"⚠️ {len(resultado_aud['premios_irregulares'])} Premios pagados sin acierto oficial:")
+                st.dataframe(pd.DataFrame(resultado_aud["premios_irregulares"]), use_container_width=True)
+
+            st.session_state["ultima_auditoria"] = resultado_aud
+    else:
+        st.info("Registre un cliente en la Pestaña 1 o presione 'Cargar Cliente Demo' en el panel izquierdo.")
+
+with tab5:
+    st.subheader("Emisión de Papeles de Trabajo (Guía de la Cámara de Cuentas / Sello SHA-256)")
+    if codigos_cli:
+        wp_cli = st.selectbox("Cliente a Dictaminar", codigos_cli, key="sel_wp")
+        norma_txt = st.text_input("Base Legal y Técnica", value="Guía de Auditoría Cámara de Cuentas | Ley 86-26 Art. 78 | Ley 155-17 PLAFT")
+        riesgo_sel = st.selectbox("Nivel de Riesgo", ["CRITICO", "ALTO", "MEDIO", "BAJO"])
+        hallazgo_txt = st.text_area("Conclusión y Dictamen del Auditor", value="Determinación de base imponible global (RD + EE. UU.) al 10% conforme al Art. 78 de la Ley 86-26 y verificación de controles PLAFT.")
+
+        if st.button("🔏 Generar Papel de Trabajo Inmutable (SHA-256)"):
+            wp_id = f"WP-{wp_cli}-{uuid.uuid4().hex[:6].upper()}"
+            evidencia_obj = st.session_state.get("ultima_auditoria", {"nota": "Dictamen preventivo de cumplimiento"})
+            cuerpo = {
+                "estandar": "GUIA_CAMARA_DE_CUENTAS_RD",
+                "wp_codigo": wp_id,
+                "cliente": wp_cli,
+                "fecha_utc": datetime.now(timezone.utc).isoformat(),
+                "norma": norma_txt,
+                "riesgo": riesgo_sel,
+                "hallazgo": hallazgo_txt,
+                "evidencia": evidencia_obj
+            }
+            ev_json = json.dumps(cuerpo, sort_keys=True, ensure_ascii=False)
+            seal_sha = hashlib.sha256(ev_json.encode("utf-8")).hexdigest()
+
+            db.add(PapelTrabajoAuditoria(
+                wp_codigo=wp_id,
+                tenant_code=wp_cli,
+                norma_aplicable=norma_txt,
+                resumen_hallazgo=hallazgo_txt,
+                nivel_riesgo=riesgo_sel,
+                evidencia_json=ev_json,
+                sha256_seal=seal_sha
+            ))
+            db.commit()
+
+            cli_obj = db.query(TenantCliente).filter_by(tenant_code=wp_cli).first()
+            wa_dest = cli_obj.whatsapp_alerta if cli_obj else "18297717390"
+            msg = urllib.parse.quote(
+                f"🛡️ DICTAMEN AUDITORIA {wp_id} [{riesgo_sel}]\nOperador: {wp_cli}\nNorma: {norma_txt}\nSello SHA-256: {seal_sha[:20]}..."
+            )
+            st.success(f"Papel de Trabajo **{wp_id}** emitido y sellado correctamente.")
+            st.code(f"SHA-256: {seal_sha}", language="text")
+            st.markdown(f"[📲 Enviar Notificación Oficial por WhatsApp ({wa_dest})](https://wa.me{wa_dest}?text={msg})")
+
+        wps = db.query(PapelTrabajoAuditoria).order_by(PapelTrabajoAuditoria.id.desc()).all()
+        if wps:
+            st.dataframe(pd.DataFrame([{
+                "Código WP": w.wp_codigo,
+                "Cliente": w.tenant_code,
+                "Riesgo": w.nivel_riesgo,
+                "Norma": w.norma_aplicable,
+                "Sello SHA-256": w.sha256_seal
+            } for w in wps]), use_container_width=True)
+    else:
+        st.info("Registre un cliente en la Pestaña 1 o presione 'Cargar Cliente Demo' en el panel izquierdo.")
+
+db.close()
