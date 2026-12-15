@@ -34,16 +34,15 @@ def get_database_url() -> str:
     if not db_url:
         tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v8.db")
         db_url = f"sqlite:///{tmp_path}"
+
+    db_url = str(db_url).strip()
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
     elif db_url.startswith("postgresql://"):
         db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
     elif db_url.startswith("postgresql+psycopg://"):
         db_url = db_url.replace("postgresql+psycopg://", "postgresql+psycopg2://", 1)
-
-
-RAW_DB_URL = get_database_url()
-connect_args = {"check_same_thread": False} if RAW_DB_URL.startswith("sqlite") else {}
+    return db_url
 engine = create_engine(RAW_DB_URL, pool_pre_ping=True, connect_args=connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
