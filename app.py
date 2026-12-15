@@ -370,17 +370,38 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "5. Papeles de Trabajo SHA-256 & Alertas"
 ])
 
-with tab1:
-    st.subheader("Registro de Operadores, Verificación Oficial DGII y Credenciales Guardian")
-    with st.form("form_cliente"):
-        c1, c2, c3 = st.columns(3)
-        t_code = c1.text_input("Código Único Operador (ej. CASINO_SDQ_01)")
-        t_nombre = c2.text_input("Razón Social (SRL en RD / LLC en EE. UU.)")
-        t_rnc = c3.text_input("RNC (RD) o EIN (EE. UU.)")
-        t_juris = c1.selectbox("Jurisdicción", ["RD", "US"])
-        t_tipo = c2.selectbox("Modelo de Operación", ["CASINO_FISICO", "CONSORCIO_BANCAS", "IGAMING_TRANSFRONTERIZO"])
-        t_wa = c3.text_input("Teléfono WhatsApp Alertas (RD/US)", value="18297717390")
-        crear_btn = st.form_submit_button("Verificar en DGII, Registrar Cliente y Generar Clave Guardian")
+    with st.expander("📥 Descargar Script Instalable del Agente Guardian (Para Servidor del Cliente)"):
+        guardian_py = (
+            "import json, hmac, hashlib, requests\n\n"
+            "CONFIG = {\n"
+            "    'tenant_id': 'CONSORCIO_CARIBE_01',\n"
+            "    'cloud_api_url': 'https://TU_SERVIDOR_https://onrender.com',\n"
+            "    'hmac_secret': 'PEGAR_CLAVE_HMAC_AQUI',\n"
+            "    'salt': 'SALT_PRIVADO_CLIENTE'\n"
+            "}\n\n"
+            "def anonimizar(jugador_id):\n"
+            "    raw = f\"{CONFIG['salt']}:{jugador_id}\".encode('utf-8')\n"
+            "    return hashlib.sha256(raw).hexdigest()\n\n"
+            "def enviar_lote(transacciones, url=None):\n"
+            "    target = url or CONFIG['cloud_api_url']\n"
+            "    body = json.dumps({'transactions': transacciones}, separators=(',', ':'))\n"
+            "    sig = hmac.new(CONFIG['hmac_secret'].encode('utf-8'), body.encode('utf-8'), hashlib.sha256).hexdigest()\n"
+            "    headers = {\n"
+            "        'Content-Type': 'application/json',\n"
+            "        'X-Tenant-ID': CONFIG['tenant_id'],\n"
+            "        'X-Guardian-Signature': sig\n"
+            "    }\n"
+            "    r = requests.post(target, data=body, headers=headers, timeout=15)\n"
+            "    return r.status_code, r.text\n"
+        )
+        st.code(guardian_py, language="python")
+        st.download_button(
+            label="⬇️ Descargar guardian_client_connector.py",
+            data=guardian_py.encode("utf-8"),
+            file_name="guardian_client_connector.py",
+            mime="text/x-python",
+            key="btn_download_guardian"
+        )
 
         if crear_btn and t_code and t_nombre and t_rnc:
             estado_fiscal = "ENTIDAD_EXTRANJERA_USA"
