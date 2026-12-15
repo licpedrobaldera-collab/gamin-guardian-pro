@@ -19,16 +19,36 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 from sqlalchemy import create_engine, Column, Integer, String, Float, DateTime, Text, UniqueConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
-
 # ==============================================================================
-# 1. CONFIGURACIÓN DE BASE DE DATOS (POSTGRESQL / SQLITE PRODUCCIÓN)
+# 1. CONFIGURACIÓN DE BASE DE DATOS (POSTGRESQL / SQLITE /tmp PRODUCCIÓN)
 # ==============================================================================
-RAW_DB_URL = os.getenv("DATABASE_URL", "sqlite:///./reg_gaming_guardian_prod.db")
-if RAW_DB_URL.startswith("postgres://"):
-    RAW_DB_URL = RAW_DB_URL.replace("postgres://", "postgresql://", 1)
+import tempfile
 
+def get_database_url() -> str:
+    # 1. Prioridad: Variable de entorno (Render / Docker)
+    db_url = os.getenv("DATABASE_URL")
+    # 2. Segunda prioridad: Streamlit Secrets (Streamlit Cloud)
+    if not db_url:
+        try:
+            if "DATABASE_URL" in st.secrets:
+                db_url = st.secrets["DATABASE_URL"]
+        except Exception:
+            pass
+    # 3. Fallback seguro con permisos de escritura garantizados (/tmp)
+    if not db_url:
+        tmp_db_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_prod.db")
+        db_url = f"sqlite:///{tmp_db_path}"
+
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql://", 1)
+    return db_url
+
+RAW_DB_URL = get_database_url()
 connect_args = {"check_same_thread": False} if RAW_DB_URL.startswith("sqlite") else {}
 engine = create_engine(RAW_DB_URL, pool_pre_ping=True, connect_args=connect_args)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+Base = declarative_base()
+
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
