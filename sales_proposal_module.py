@@ -6,12 +6,13 @@ from email.mime.multipart import MIMEMultipart
 from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
-from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy import Column, Integer, String, DateTime
 
 CONSULTOR_NOMBRE = "Lic. Pedro Aníbal Baldera Rondón"
 CONSULTOR_CORREO = "licpedrobaldera@gmail.com"
 CONSULTOR_TELEFONO = "1829-771-7390"
-PORTAL_URL = "https://reg-gaming-guardian-pro.onrender.com"
+PORTAL_URL = "https://onrender.com"
+
 
 def registrar_modelo_propuestas(Base, engine):
     class PropuestaComercialEnviada(Base):
@@ -30,38 +31,47 @@ def registrar_modelo_propuestas(Base, engine):
     Base.metadata.create_all(bind=engine)
     return PropuestaComercialEnviada
 
+
 def construir_texto_propuesta(empresa: str, contacto: str, modalidad: str) -> str:
-    return f"""PROPUESTA EJECUTIVA DE IMPLEMENTACIÓN TECNOLÓGICA Y CUMPLIMIENTO NORMATIVO
-SISTEMA: REG-GAMING GUARDIAN PRO (EE. UU. – REPÚBLICA DOMINICANA)
-================================================================================
-FECHA: {datetime.now().strftime('%d/%m/%Y')}
-DIRIGIDO A: {contacto} — {empresa}
-PRESENTADO POR: {CONSULTOR_NOMBRE}
-CORREO OFICIAL: {CONSULTOR_CORREO} | TELÉFONO / WHATSAPP: {CONSULTOR_TELEFONO}
-PLATAFORMA EN VIVO: {PORTAL_URL}
-================================================================================
+    fecha_hoy = datetime.now().strftime("%d/%m/%Y")
+    return (
+        "PROPUESTA EJECUTIVA DE IMPLEMENTACIÓN TECNOLÓGICA Y CUMPLIMIENTO NORMATIVO\n"
+        "SISTEMA: REG-GAMING GUARDIAN PRO (EE. UU. – REPÚBLICA DOMINICANA)\n"
+        "================================================================================\n"
+        f"FECHA: {fecha_hoy}\n"
+        f"DIRIGIDO A: {contacto} — {empresa}\n"
+        f"PRESENTADO POR: {CONSULTOR_NOMBRE}\n"
+        f"CORREO OFICIAL: {CONSULTOR_CORREO} | TELÉFONO / WHATSAPP: {CONSULTOR_TELEFONO}\n"
+        f"PLATAFORMA EN VIVO: {PORTAL_URL}\n"
+        "================================================================================\n\n"
+        "1. DESCRIPCIÓN EJECUTIVA DEL SISTEMA\n"
+        "REG-GAMING GUARDIAN PRO es una plataforma integral en la nube de auditoría continua, "
+        "inteligencia tributaria y cumplimiento regulatorio diseñada para casinos, consorcios de "
+        "bancas de lotería, bancas deportivas y operadores de iGaming con operaciones en República "
+        "Dominicana y Estados Unidos.\n\n"
+        "2. CAPACIDADES CLAVE Y CUMPLIMIENTO LEGAL (LEY 86-26 & LEY 155-17)\n"
+        "- Liquidación Tributaria Transfronteriza (Art. 78, Ley núm. 86-26): Cálculo y conciliación "
+        "automatizada del impuesto mensual del 10 % sobre operaciones brutas locales (RD) y en el exterior (EE. UU.).\n"
+        "- Debida Diligencia Fiscal en Tiempo Real (DGII): Validación algorítmica y consulta directa "
+        "del estatus de RNC/Cédula de operadores y socios ante la Dirección General de Impuestos Internos.\n"
+        "- Oráculo Oficial de Sorteos con Cadena de Custodia (SHA-256): Extracción y sellado criptográfico "
+        "de los 18 sorteos oficiales de RD y EE. UU. para auditar la legitimidad de premios pagados.\n"
+        "- Prevención de Lavado de Activos PLAFT (Ley núm. 155-17): Detección temprana de fraccionamiento "
+        "estructurado (Smurfing) y pagos irregulares para reportes ante la UAF.\n"
+        "- Agente Guardian No Intrusivo: Conector en modo Solo Lectura que anonimiza datos personales en "
+        "origen y transmite telemetría cifrada mediante HMAC-SHA256 sin afectar su sistema actual.\n"
+        "- Papeles de Trabajo Inmutables: Dictámenes auditados bajo la Guía de la Cámara de Cuentas de la "
+        "República Dominicana con firma digital SHA-256 y bóveda de evidencias.\n\n"
+        "3. MODALIDAD DE CONTRATACIÓN SELECCIONADA\n"
+        f">> {modalidad}\n\n"
+        "4. CONTACTO DIRECTO PARA DEMOSTRACIÓN Y PUESTA EN MARCHA\n"
+        f"{CONSULTOR_NOMBRE}\n"
+        "Consultor Principal — Auditoría Forense & Cumplimiento Gaming (US / RD)\n"
+        f"Teléfono / WhatsApp: {CONSULTOR_TELEFONO}\n"
+        f"Correo Electrónico: {CONSULTOR_CORREO}\n"
+        f"Demo Interactiva: {PORTAL_URL}\n"
+    )
 
-1. DESCRIPCIÓN EJECUTIVA DEL SISTEMA
-REG-GAMING GUARDIAN PRO es una plataforma integral en la nube de auditoría continua, inteligencia tributaria y cumplimiento regulatorio diseñada para casinos, consorcios de bancas de lotería, bancas deportivas y operadores de iGaming con operaciones en República Dominicana y Estados Unidos.
-
-2. CAPACIDADES CLAVE Y CUMPLIMIENTO LEGAL (LEY 86-26 & LEY 155-17)
-- Liquidación Tributaria Transfronteriza (Art. 78, Ley núm. 86-26): Cálculo y conciliación automatizada del impuesto mensual del 10 % sobre operaciones brutas locales (RD) y en el exterior (EE. UU.).
-- Debida Diligencia Fiscal en Tiempo Real (DGII): Validación algorítmica y consulta directa del estatus de RNC/Cédula de operadores y socios ante la Dirección General de Impuestos Internos.
-- Oráculo Oficial de Sorteos con Cadena de Custodia (SHA-256): Extracción y sellado criptográfico de los 18 sorteos oficiales de RD y EE. UU. para auditar la legitimidad de premios pagados.
-- Prevención de Lavado de Activos PLAFT (Ley núm. 155-17): Detección temprana de fraccionamiento estructurado (Smurfing) y pagos irregulares para reportes ante la UAF.
-- Agente Guardian No Intrusivo: Conector en modo Solo Lectura que anonimiza datos personales en origen y transmite telemetría cifrada mediante HMAC-SHA256 sin afectar su sistema actual.
-- Papeles de Trabajo Inmutables: Dictámenes auditados bajo la Guía de la Cámara de Cuentas de la República Dominicana con firma digital SHA-256 y bóveda de evidencias.
-
-3. MODALIDAD DE CONTRATACIÓN SELECCIONADA
->> {modalidad}
-
-4. CONTACTO DIRECTO PARA DEMOSTRACIÓN Y PUESTA EN MARCHA
-{CONSULTOR_NOMBRE}
-Consultor Principal — Auditoría Forense & Cumplimiento Gaming (US / RD)
-Teléfono / WhatsApp: {CONSULTOR_TELEFONO}
-Correo Electrónico: {CONSULTOR_CORREO}
-Demo Interactiva: {PORTAL_URL}
-"""
 
 def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo: str, app_password: str) -> tuple:
     try:
@@ -77,6 +87,7 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo: str, app_password
         return True, "Correo enviado exitosamente desde licpedrobaldera@gmail.com."
     except Exception as e:
         return False, f"Error SMTP: {str(e)}"
+
 
 def render_modulo_ventas(db, Base, engine):
     PropuestaModel = registrar_modelo_propuestas(Base, engine)
@@ -126,7 +137,6 @@ def render_modulo_ventas(db, Base, engine):
         st.markdown("#### 2. Vista Previa y Envío Inmediato (Correo + WhatsApp)")
         st.text_area("Contenido de la Propuesta Profesional", value=texto_propuesta, height=260, key="crm_preview")
 
-        # Canal A: WhatsApp Directo
         wa_clean = "".join(filter(str.isdigit, p_wa))
         msg_wa_corto = (
             f"Saludos {p_contacto or ''}, le escribe el *{CONSULTOR_NOMBRE}*.\n\n"
@@ -137,7 +147,8 @@ def render_modulo_ventas(db, Base, engine):
             f"📧 Correo: {CONSULTOR_CORREO}\n"
             f"📞 Contacto: {CONSULTOR_TELEFONO}"
         )
-        wa_url = f"https://wa.me{wa_clean}?text={urllib.parse.quote(msg_wa_corto)}" if wa_clean else f"https://wa.me{urllib.parse.quote(msg_wa_corto)}"
+        encoded_wa = urllib.parse.quote(msg_wa_corto)
+        wa_url = f"https://wa.me{wa_clean}?text={encoded_wa}" if wa_clean else f"https://wa.me{encoded_wa}"
 
         c_btn1, c_btn2 = st.columns(2)
         c_btn1.markdown(f"[📲 Enviar Propuesta por WhatsApp]({wa_url})")
@@ -146,7 +157,6 @@ def render_modulo_ventas(db, Base, engine):
         mailto_body = urllib.parse.quote(texto_propuesta[:1800])
         c_btn2.markdown(f"[✉️ Abrir en App de Correo](mailto:{p_correo}?subject={mailto_subject}&body={mailto_body})")
 
-        # Canal B: Envío SMTP Directo desde Gmail
         with st.expander("🚀 Enviar Correo Directo en Línea desde el Sistema (SMTP Gmail)"):
             smtp_pass = os.getenv("GMAIL_APP_PASSWORD") or st.text_input(
                 "Contraseña de Aplicación de Google (16 caracteres)",
@@ -175,13 +185,3 @@ def render_modulo_ventas(db, Base, engine):
                             canal_envio="CORREO_SMTP_GMAIL",
                             modalidad_oferta=p_modalidad,
                             estado="ENVIADA_OK"
-                        ))
-                        db.commit()
-                        st.success(info_msg)
-                    else:
-                        st.error(info_msg)
-
-        if st.button("📝 Registrar Envío Manual / WhatsApp en Historial CRM", key="btn_log_crm"):
-            if p_empresa:
-                db.add(PropuestaModel(
-                    prospecto_empresa=p_empresa.strip(),
