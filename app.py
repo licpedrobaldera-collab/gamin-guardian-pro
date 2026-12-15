@@ -115,6 +115,64 @@ class PapelTrabajoAuditoria(Base):
 
 
 Base.metadata.create_all(bind=engine)
+Base.metadata.create_all(bind=engine)
+
+from sqlalchemy import text, inspect
+
+def sincronizar_columnas_db(db_engine):
+    inspector = inspect(db_engine)
+    esquema_requerido = {
+        "tenants_clientes": {
+            "tenant_code": "VARCHAR(50)",
+            "razon_social": "VARCHAR(200) DEFAULT 'Operador Registrado'",
+            "jurisdiccion": "VARCHAR(10) DEFAULT 'RD'",
+            "rnc_ein": "VARCHAR(50) DEFAULT '000000000'",
+            "estado_dgii": "VARCHAR(150) DEFAULT 'PENDIENTE'",
+            "tipo_operacion": "VARCHAR(50) DEFAULT 'CASINO_IGAMING'",
+            "hmac_secret": "VARCHAR(128) DEFAULT 'SECRET_DEFAULT'",
+            "whatsapp_alerta": "VARCHAR(30) DEFAULT '18297717390'",
+            "creado_en": "TIMESTAMP"
+        },
+        "proyectos_consultoria": {
+            "tenant_code": "VARCHAR(50)",
+            "nombre_proyecto": "VARCHAR(200) DEFAULT 'Proyecto'",
+            "fase": "VARCHAR(120) DEFAULT 'Fase 1'",
+            "progreso_pct": "INTEGER DEFAULT 0",
+            "notas_consultor": "TEXT",
+            "actualizado_en": "TIMESTAMP"
+        },
+        "telemetria_operaciones": {
+            "tenant_code": "VARCHAR(50)",
+            "tx_ref": "VARCHAR(100)",
+            "timestamp_utc": "VARCHAR(50)",
+            "origin_country": "VARCHAR(10) DEFAULT 'DO'",
+            "game_type": "VARCHAR(80) DEFAULT 'LOTERIA'",
+            "played_number": "VARCHAR(20) DEFAULT ''",
+            "bet_amount": "FLOAT DEFAULT 0.0",
+            "payout_amount": "FLOAT DEFAULT 0.0",
+            "player_hash": "VARCHAR(64) DEFAULT 'ANON'"
+        },
+        "papeles_trabajo": {
+            "wp_codigo": "VARCHAR(50)",
+            "tenant_code": "VARCHAR(50)",
+            "norma_aplicable": "VARCHAR(150)",
+            "resumen_hallazgo": "TEXT",
+            "nivel_riesgo": "VARCHAR(20)",
+            "evidencia_json": "TEXT",
+            "sha256_seal": "VARCHAR(64)",
+            "generado_en": "TIMESTAMP"
+        }
+    }
+    with db_engine.begin() as conn:
+        for tabla, columnas in esquema_requerido.items():
+            if inspector.has_table(tabla):
+                existentes = {c["name"] for c in inspector.get_columns(tabla)}
+                for col_name, col_type in columnas.items():
+                    if col_name not in existentes:
+                        conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {col_name} {col_type}"))
+
+sincronizar_columnas_db(engine)
+
 
 LOTTERY_CATALOG = [
     {"id": 1, "name": "La Primera Día", "aliases": ["la primera día", "primera día"]},
