@@ -31,7 +31,7 @@ def get_database_url() -> str:
         except Exception:
             pass
     if not db_url:
-        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v4.db")
+        tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v5.db")
         db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
         db_url = db_url.replace("postgres://", "postgresql://", 1)
@@ -197,7 +197,7 @@ class DGIIService:
 
 class LotteryOracleService:
     BASE_URL = "https://loteriasdominicanas.com"
-    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/4.0"}
+    HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) REG-GAMING-AUDIT/5.0"}
 
     @classmethod
     def extraer_y_sellar(cls, search_date: str = None, search_name: str = None) -> list:
@@ -212,3 +212,4 @@ class LotteryOracleService:
             try:
                 req = urllib.request.Request(u, headers=cls.HEADERS)
                 with urllib.request.urlopen(req, timeout=10) as r:
+                    html_content = r.read()
