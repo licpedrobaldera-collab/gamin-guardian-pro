@@ -638,4 +638,82 @@ with tab5:
     else:
         st.info("Registre un cliente en la Pestaña 1 o presione 'Cargar Cliente Demo' en el panel izquierdo.")
 
+from backup_evidence_engine import registrar_modelo_evidencias, BackupAndReportManager
+
+EvidenciaDocumental = registrar_modelo_evidencias(Base, engine)
+MODELOS_SISTEMA = {
+    "clientes": TenantCliente,
+    "proyectos": ProyectoConsultoria,
+    "telemetria": TelemetriaOperacion,
+    "sorteos": SorteoOficialHistorico,
+    "papeles_trabajo": PapelTrabajoAuditoria,
+    "evidencias": EvidenciaDocumental
+}
+
+# Autoguardado automático en disco/tmp tras cada operación crítica
+if "ultimo_autoguardado" not in st.session_state:
+    st.session_state["ultimo_autoguardado"] = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+
+st.divider()
+st.subheader("🗄️ Bóveda de Evidencias, Autoguardado y Respaldo Integral (Backup)")
+
+col_ev1, col_ev2 = st.columns([1, 1])
+
+with col_ev1:
+    st.markdown("#### 📎 Subir Evidencias Probatorias (PDF, CSV, Imágenes, Actas)")
+    lista_ops_ev = [c.tenant_code for c in db.query(TenantCliente).all()]
+    if lista_ops_ev:
+        ev_tenant = st.selectbox("Cliente Propietario de la Evidencia", lista_ops_ev, key="ev_t_sel")
+        wps_cli = [w.wp_codigo for w in db.query(PapelTrabajoAuditoria).filter_by(tenant_code=ev_tenant).all()]
+        ev_wp = st.selectbox("Vincular a Papel de Trabajo (Opcional)", ["GENERAL"] + wps_cli, key="ev_wp_sel")
+        ev_desc = st.text_input("Descripción de la Evidencia (ej. Declaración DGII, Captura Sorteo, Contrato)", key="ev_desc_in")
+        archivo_ev = st.file_uploader("Seleccionar Archivo de Evidencia", type=["pdf", "png", "jpg", "jpeg", "csv", "xlsx", "txt"], key="ev_file_up")
+
+        if archivo_ev is not None:
+            # Autoguardado inmediato al cargar el archivo sin duplicar si ya existe
+            res_ev = BackupAndReportManager.guardar_evidencia(db, EvidenciaDocumental, ev_tenant, ev_wp, archivo_ev, ev_desc)
+            st.session_state["ultimo_autoguardado"] = datetime.now(timezone.utc).strftime("%H:%M:%S UTC")
+            if res_ev["status"] == "GUARDADO_OK":
+                st.success(f"✅ Evidencia autoguardada: **{res_ev['evidencia_id']}** | SHA-256: `{res_ev['sha256'][:16]}...`")
+            else:
+                st.info(f"ℹ️ Archivo ya custodiado bajo ID **{res_ev['evidencia_id']}** (integridad verificada).")
+
+        evs_guardadas = db.query(EvidenciaDocumental).filter_by(tenant_code=ev_tenant).all()
+        if evs_guardadas:
+            st.dataframe(pd.DataFrame([{
+                "ID Evidencia": e.evidencia_id,
+                "WP Vinculado": e.wp_codigo,
+                "Archivo": e.nombre_archivo,
+                "Descripción": e.descripcion,
+                "SHA-256": e.sha256_archivo[:20] + "..."
+            } for e in evs_guardadas]), use_container_width=True)
+    else:
+        st.info("Registre o cargue un cliente primero para vincular evidencias.")
+
+with col_ev2:
+    st.markdown("#### 📦 Descarga de Reportes Auditados y Backup Maestro")
+    st.caption(f"🟢 Estado de Autoguardado: **ACTIVO** (Última sincronización: {st.session_state['ultimo_autoguardado']})")
+
+    if lista_ops_ev:
+        rep_tenant = st.selectbox("Seleccionar Cliente para Expediente Completo", lista_ops_ev, key="rep_t_sel")
+        expediente_zip = BackupAndReportManager.generar_expediente_auditoria_zip(db, rep_tenant, MODELOS_SISTEMA)
+        st.download_button(
+            label=f"📥 Descargar Reporte Auditado + Evidencias ({rep_tenant}.zip)",
+            data=expediente_zip,
+            file_name=f"Expediente_Auditoria_{rep_tenant}_{datetime.now().strftime('%Y%m%d')}.zip",
+            mime="application/zip",
+            key="btn_dl_expediente"
+        )
+
+    st.markdown("---")
+    backup_bytes, backup_sha = BackupAndReportManager.generar_backup_completo_zip(db, MODELOS_SISTEMA)
+    st.download_button(
+        label="🛡️ Descargar Backup Maestro Completo de Todo el Sistema (.zip)",
+        data=backup_bytes,
+        file_name=f"BACKUP_REG_GAMING_PRO_{datetime.now().strftime('%Y%m%d_%H%M')}.zip",
+        mime="application/zip",
+        key="btn_dl_full_backup"
+    )
+    st.caption(f"Huella SHA-256 del Backup: `{backup_sha[:24]}...`")
+
 db.close()
