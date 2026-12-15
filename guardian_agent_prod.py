@@ -14,7 +14,7 @@ format="%(asctime)s [GUARDIAN-AGENT] %(levelname)s: %(message)s"
 )
 CONFIG = {
 "tenant_id": "CONSORCIO_CARIBE_01",
-"cloud_api_url": "https://tu-api-guardian.onrender.com/api/v1/ingest",
+"cloud_api_url": "https://reg-gaming-guardian-pro.onrender.com",
 "hmac_secret": "PEGAR_AQUI_TU_CLAVE_HMAC_GENERADA_EN_APP",
 "salt": "CLAVE_SECRETA_ANONIMIZACION_CLIENTE",
 "modo_extraccion": "SIMULADO",  # Cambiar a "SQL" o "JSON" en el servidor del cliente
