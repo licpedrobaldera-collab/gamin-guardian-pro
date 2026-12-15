@@ -370,38 +370,17 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "5. Papeles de Trabajo SHA-256 & Alertas"
 ])
 
-    with st.expander("📥 Descargar Script Instalable del Agente Guardian (Para Servidor del Cliente)"):
-        guardian_py = (
-            "import json, hmac, hashlib, requests\n\n"
-            "CONFIG = {\n"
-            "    'tenant_id': 'CONSORCIO_CARIBE_01',\n"
-            "    'cloud_api_url': 'https://TU_SERVIDOR_https://onrender.com',\n"
-            "    'hmac_secret': 'PEGAR_CLAVE_HMAC_AQUI',\n"
-            "    'salt': 'SALT_PRIVADO_CLIENTE'\n"
-            "}\n\n"
-            "def anonimizar(jugador_id):\n"
-            "    raw = f\"{CONFIG['salt']}:{jugador_id}\".encode('utf-8')\n"
-            "    return hashlib.sha256(raw).hexdigest()\n\n"
-            "def enviar_lote(transacciones, url=None):\n"
-            "    target = url or CONFIG['cloud_api_url']\n"
-            "    body = json.dumps({'transactions': transacciones}, separators=(',', ':'))\n"
-            "    sig = hmac.new(CONFIG['hmac_secret'].encode('utf-8'), body.encode('utf-8'), hashlib.sha256).hexdigest()\n"
-            "    headers = {\n"
-            "        'Content-Type': 'application/json',\n"
-            "        'X-Tenant-ID': CONFIG['tenant_id'],\n"
-            "        'X-Guardian-Signature': sig\n"
-            "    }\n"
-            "    r = requests.post(target, data=body, headers=headers, timeout=15)\n"
-            "    return r.status_code, r.text\n"
-        )
-        st.code(guardian_py, language="python")
-        st.download_button(
-            label="⬇️ Descargar guardian_client_connector.py",
-            data=guardian_py.encode("utf-8"),
-            file_name="guardian_client_connector.py",
-            mime="text/x-python",
-            key="btn_download_guardian"
-        )
+with tab1:
+    st.subheader("Registro de Operadores, Verificación Oficial DGII y Credenciales Guardian")
+    with st.form("form_cliente"):
+        c1, c2, c3 = st.columns(3)
+        t_code = c1.text_input("Código Único Operador (ej. CASINO_SDQ_01)")
+        t_nombre = c2.text_input("Razón Social (SRL en RD / LLC en EE. UU.)")
+        t_rnc = c3.text_input("RNC (RD) o EIN (EE. UU.)")
+        t_juris = c1.selectbox("Jurisdicción", ["RD", "US"])
+        t_tipo = c2.selectbox("Modelo de Operación", ["CASINO_FISICO", "CONSORCIO_BANCAS", "IGAMING_TRANSFRONTERIZO"])
+        t_wa = c3.text_input("Teléfono WhatsApp Alertas (RD/US)", value="18297717390")
+        crear_btn = st.form_submit_button("Verificar en DGII, Registrar Cliente y Generar Clave Guardian")
 
         if crear_btn and t_code and t_nombre and t_rnc:
             estado_fiscal = "ENTIDAD_EXTRANJERA_USA"
@@ -441,5 +420,138 @@ tab1, tab2, tab3, tab4, tab5 = st.tabs([
         } for c in clientes]), use_container_width=True)
 
     with st.expander("📥 Descargar Script Instalable del Agente Guardian (Para Servidor del Cliente)"):
-        guardian_py = "import json, hmac, hashlib, requests\nCONFIG = {'tenant_id': 'CONSORCIO_CARIBE_01', 'hmac_secret': 'PEGAR_CLAVE_AQUI'}\ndef enviar(txs, url):\n    body = json.dumps({'transactions': txs})\n    sig = hmac.new(CONFIG['hmac_secret'].encode(), body.encode(), hashlib.sha256).hexdigest()\n    return requests.post(url, data=body, headers={'X-Tenant-ID': CONFIG['tenant_id'], 'X-Guardian-Signature': sig})\n"
+        guardian_py = (
+            "import json, hmac, hashlib, requests\n\n"
+            "CONFIG = {\n"
+            "    'tenant_id': 'CONSORCIO_CARIBE_01',\n"
+            "    'cloud_api_url': 'https://TU_https://onrender.com',\n"
+            "    'hmac_secret': 'PEGAR_CLAVE_HMAC_AQUI',\n"
+            "    'salt': 'SALT_PRIVADO_CLIENTE'\n"
+            "}\n\n"
+            "def anonimizar(jugador_id):\n"
+            "    raw = f\"{CONFIG['salt']}:{jugador_id}\".encode('utf-8')\n"
+            "    return hashlib.sha256(raw).hexdigest()\n\n"
+            "def enviar_lote(transacciones, url=None):\n"
+            "    target = url or CONFIG['cloud_api_url']\n"
+            "    body = json.dumps({'transactions': transacciones}, separators=(',', ':'))\n"
+            "    sig = hmac.new(CONFIG['hmac_secret'].encode('utf-8'), body.encode('utf-8'), hashlib.sha256).hexdigest()\n"
+            "    headers = {\n"
+            "        'Content-Type': 'application/json',\n"
+            "        'X-Tenant-ID': CONFIG['tenant_id'],\n"
+            "        'X-Guardian-Signature': sig\n"
+            "    }\n"
+            "    r = requests.post(target, data=body, headers=headers, timeout=15)\n"
+            "    return r.status_code, r.text\n"
+        )
+        st.code(guardian_py, language="python")
+        st.download_button(
+            label="⬇️ Descargar guardian_client_connector.py",
+            data=guardian_py.encode("utf-8"),
+            file_name="guardian_client_connector.py",
+            mime="text/x-python",
+            key="btn_download_guardian"
+        )
+
+with tab2:
+    st.subheader("Gestión Integral de Consultoría Binacional (Ley 86-26 & Soft-Landing)")
+    codigos_cli = [c.tenant_code for c in clientes]
+    if codigos_cli:
+        sel_c = st.selectbox("Seleccionar Cliente en Consultoría", codigos_cli, key="sel_cons")
+        with st.form("form_proyecto"):
+            p_tit = st.text_input("Entregable / Expediente (ej. Licencia Operación 10 Años DGJA)")
+            p_fase = st.selectbox("Etapa Regulatoria", [
+                "Fase 1: Estructuración LLC (EE. UU.) / SRL (RD) y Debida Diligencia",
+                "Fase 2: Manual PLAFT (Ley 155-17) y Matriz de Riesgos UAF",
+                "Fase 3: Homologación RNG y Enlace Tiempo Real Servidores DGJA",
+                "Fase 4: Auditoría Mensual Art. 78 (10% Operaciones Brutas)"
+            ])
+            p_pct = st.slider("Porcentaje de Avance", 0, 100, 40)
+            p_obs = st.text_area("Bitácora Técnica y Recomendaciones")
+            if st.form_submit_button("Registrar Avance en Portal"):
+                db.add(ProyectoConsultoria(
+                    tenant_code=sel_c,
+                    nombre_proyecto=p_tit,
+                    fase=p_fase,
+                    progreso_pct=p_pct,
+                    notas_consultor=p_obs
+                ))
+                db.commit()
+                st.success("Hito de consultoría guardado.")
+
+        proys = db.query(ProyectoConsultoria).filter_by(tenant_code=sel_c).all()
+        for pr in proys:
+            st.info(f"**{pr.nombre_proyecto}** | {pr.fase} | Progreso: **{pr.progreso_pct}%**\n\n{pr.notas_consultor}")
+    else:
+        st.info("Registre un cliente en la Pestaña 1 o presione 'Cargar Cliente Demo' en el panel izquierdo.")
+
+with tab3:
+    st.subheader("Oráculo Oficial de Sorteos en Vivo (18 Loterías RD & EE. UU. con Sello SHA-256)")
+    col_o1, col_o2, col_o3 = st.columns([1, 1, 1])
+    f_sorteo = col_o1.date_input("Fecha de Consulta", value=datetime.now())
+    f_loteria = col_o2.text_input("Filtrar por Lotería (ej. Nacional, Leidsa, Anguila, New York)")
+    if col_o3.button("🔄 Extraer y Sellar Resultados Oficiales"):
+        f_fmt = f_sorteo.strftime("%d-%m-%Y")
+        res_lot = LotteryOracleService.extraer_y_sellar(search_date=f_fmt, search_name=f_loteria or None)
+        if res_lot:
+            st.success(f"{len(res_lot)} sorteos oficiales verificados y almacenados con huella SHA-256.")
+            st.dataframe(pd.DataFrame(res_lot), use_container_width=True)
+        else:
+            st.warning("No se encontraron resultados publicados aún para esa fecha o filtro.")
+
+    hist_s = db.query(SorteoOficialHistorico).order_by(SorteoOficialHistorico.id.desc()).limit(36).all()
+    if hist_s:
+        st.markdown("#### Histórico Probatorio Almacenado")
+        st.dataframe(pd.DataFrame([{
+            "ID": h.lottery_id,
+            "Lotería": h.lottery_name,
+            "Fecha": h.draw_date,
+            "Números Ganadores": h.winning_numbers,
+            "Evidencia SHA-256": h.sha256_evidence
+        } for h in hist_s]), use_container_width=True)
+
+with tab4:
+    st.subheader("Motor Forense: Impuesto 10% Art. 78 (Local + Exterior USA) & PLAFT Ley 155-17")
+    if codigos_cli:
+        aud_c = st.selectbox("Operador a Auditar", codigos_cli, key="sel_aud")
+
+        col_sim1, col_sim2 = st.columns([2, 1])
+        archivo_tx = col_sim1.file_uploader("Cargar Lote de Operaciones CSV", type=["csv"])
+        if col_sim2.button("⚡ Inyectar Lote Simulado (RD + EE. UU. + Smurfing)"):
+            muestras = [
+                {"tx_ref": f"TX-{uuid.uuid4().hex[:6]}", "origin_country": "DO", "game_type": "Gana Más", "played_number": "14", "bet_amount": 2500.0, "payout_amount": 0.0, "player_hash": "HASH_JUGADOR_01"},
+                {"tx_ref": f"TX-{uuid.uuid4().hex[:6]}", "origin_country": "US", "game_type": "Quiniela Leidsa", "played_number": "99", "bet_amount": 4200.0, "payout_amount": 15000.0, "player_hash": "HASH_VIP_USA_02"},
+                {"tx_ref": f"TX-{uuid.uuid4().hex[:6]}", "origin_country": "US", "game_type": "Lotería Nacional", "played_number": "22", "bet_amount": 4800.0, "payout_amount": 0.0, "player_hash": "HASH_VIP_USA_02"},
+                {"tx_ref": f"TX-{uuid.uuid4().hex[:6]}", "origin_country": "US", "game_type": "New York Noche", "played_number": "07", "bet_amount": 4500.0, "payout_amount": 0.0, "player_hash": "HASH_VIP_USA_02"}
+            ]
+            for m in muestras:
+                db.add(TelemetriaOperacion(tenant_code=aud_c, timestamp_utc=datetime.now(timezone.utc).isoformat(), **m))
+            db.commit()
+            st.success("Lote de prueba (RD + Exterior EE. UU.) inyectado en telemetría.")
+
+        if archivo_tx:
+            df_up = pd.read_csv(archivo_tx)
+            for _, r in df_up.iterrows():
+                db.add(TelemetriaOperacion(
+                    tenant_code=aud_c,
+                    tx_ref=str(r["tx_ref"]),
+                    timestamp_utc=datetime.now(timezone.utc).isoformat(),
+                    origin_country=str(r.get("origin_country", "DO")),
+                    game_type=str(r.get("game_type", "LOTERIA")),
+                    played_number=str(r.get("played_number", "")),
+                    bet_amount=float(r["bet_amount"]),
+                    payout_amount=float(r["payout_amount"]),
+                    player_hash=str(r.get("player_hash", "ANON"))
+                ))
+            db.commit()
+            st.success("Archivo CSV cargado en base de datos.")
+
+        ops = db.query(TelemetriaOperacion).filter_by(tenant_code=aud_c).all()
+        if ops:
+            df_ops = pd.DataFrame([{
+                "tx_ref": o.tx_ref,
+                "origin_country": o.origin_country,
+                "game_type": o.game_type,
+                "played_number": o.played_number,
+                "bet_amount": o.bet_amount,
+                "payout_amount": o.payout_amount,
 
