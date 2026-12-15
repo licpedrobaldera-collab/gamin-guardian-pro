@@ -813,4 +813,7 @@ with col_ev2:
     )
     st.caption(f"Huella SHA-256 del Backup: `{backup_sha[:24]}...`")
 
+from sales_proposal_module import render_modulo_ventas
+render_modulo_ventas(db, Base, engine)
+
 db.close()
