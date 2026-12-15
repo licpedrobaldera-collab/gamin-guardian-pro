@@ -35,8 +35,11 @@ def get_database_url() -> str:
         tmp_path = os.path.join(tempfile.gettempdir(), "reg_gaming_guardian_v8.db")
         db_url = f"sqlite:///{tmp_path}"
     if db_url.startswith("postgres://"):
-        db_url = db_url.replace("postgres://", "postgresql://", 1)
-    return db_url
+        db_url = db_url.replace("postgres://", "postgresql+psycopg2://", 1)
+    elif db_url.startswith("postgresql://"):
+        db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
+    elif db_url.startswith("postgresql+psycopg://"):
+        db_url = db_url.replace("postgresql+psycopg://", "postgresql+psycopg2://", 1)
 
 
 RAW_DB_URL = get_database_url()
