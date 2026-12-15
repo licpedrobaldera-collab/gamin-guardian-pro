@@ -88,7 +88,6 @@ def enviar_correo_smtp(destinatario: str, asunto: str, cuerpo: str, app_password
     except Exception as e:
         return False, f"Error SMTP: {str(e)}"
 
-
 def render_modulo_ventas(db, Base, engine):
     PropuestaModel = registrar_modelo_propuestas(Base, engine)
 
@@ -185,3 +184,42 @@ def render_modulo_ventas(db, Base, engine):
                             canal_envio="CORREO_SMTP_GMAIL",
                             modalidad_oferta=p_modalidad,
                             estado="ENVIADA_OK"
+                        ))
+                        db.commit()
+                        st.success(info_msg)
+                    else:
+                        st.error(info_msg)
+
+        if st.button("📝 Registrar Envío Manual / WhatsApp en Historial CRM", key="btn_log_crm"):
+            if p_empresa:
+                db.add(PropuestaModel(
+                    prospecto_empresa=p_empresa.strip(),
+                    prospecto_contacto=p_contacto.strip() or "Directivo",
+                    prospecto_correo=p_correo.strip(),
+                    prospecto_whatsapp=wa_clean,
+                    canal_envio="WHATSAPP / MANUAL",
+                    modalidad_oferta=p_modalidad,
+                    estado="NOTIFICADA"
+                ))
+                db.commit()
+                st.success("Propuesta registrada en la bitácora comercial.")
+            else:
+                st.warning("Indica el nombre de la empresa prospecto antes de registrar.")
+
+    historial = db.query(PropuestaModel).order_by(PropuestaModel.id.desc()).all()
+    if historial:
+        st.markdown("#### 📊 Bitácora de Propuestas Comerciales Notificadas")
+        filas = []
+        for h in historial:
+            filas.append({
+                "ID": h.id,
+                "Empresa Prospecto": h.prospecto_empresa,
+                "Contacto": h.prospecto_contacto,
+                "Correo": h.prospecto_correo,
+                "WhatsApp": h.prospecto_whatsapp,
+                "Modalidad": h.modalidad_oferta,
+                "Canal": h.canal_envio,
+                "Fecha UTC": h.enviado_en.strftime("%Y-%m-%d %H:%M") if h.enviado_en else ""
+            })
+        st.dataframe(pd.DataFrame(filas), use_container_width=True)
+
